@@ -1,0 +1,16 @@
+{
+  "_about": "Reference road/path edges for the snowy-road photos, as straight lines in the 640-px working image (x1, y1, x2, y2). Each line is extended infinitely and compared row by row in the lower part of the image. Traced by eye on a 40-px grid; accuracy is roughly +-15 px. 'skip' = no visible road edge (open snowfield / park), not scored. Check them with: python tools/show_road_edges.py",
+  "snow_00": {"skip": "path edges not visible, whole foreground is snow"},
+  "snow_01": {"left": [300, 305, 0, 345],   "right": [345, 305, 640, 395], "vp": [322, 300]},
+  "snow_02": {"left": [150, 284, 0, 305],   "right": [185, 285, 285, 640], "vp": [170, 282]},
+  "snow_03": {"left": [300, 272, 80, 362],  "right": [325, 272, 470, 480], "vp": [315, 268]},
+  "snow_04": {"left": [460, 265, 40, 400],  "right": [480, 265, 520, 480], "vp": [470, 262]},
+  "snow_05": {"left": [240, 165, 0, 300],   "right": [285, 170, 640, 290], "vp": [245, 160]},
+  "snow_06": {"left": [320, 212, 0, 300],   "right": [325, 212, 220, 428], "vp": [325, 210]},
+  "snow_07": {"left": [430, 115, 200, 480], "right": [455, 115, 615, 480], "vp": [440, 110]},
+  "snow_08": {"skip": "open snowfield beside a fence, no path edge"},
+  "snow_09": {"left": [140, 170, 0, 380],   "right": [240, 172, 620, 330], "vp": [215, 160]},
+  "snow_11": {"skip": "open park, no path edge"},
+  "snow_12": {"left": [195, 258, 0, 420],   "right": [215, 258, 420, 560], "vp": [200, 255]},
+  "snow_13": {"left": [150, 320, 85, 620],  "right": [245, 240, 420, 560], "vp": [238, 215]}
+}

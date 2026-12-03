@@ -1,0 +1,5 @@
+variant,edges_found,edges_total,both_edges,images,mean_err,median_err,median_vp_err,found_at_5pct,found_at_10pct,found_at_15pct
+"classic Hough, raw edges",0,13,0,7,68.7,100.0,,0,2,3
+"classic Hough, shadows removed",0,13,0,7,67.7,100.0,,0,2,3
+"road model, raw edges",4,13,1,7,19.9,7.6,13.3,4,7,8
+"road model, shadows removed",2,13,0,7,21.2,10.5,10.7,2,6,8

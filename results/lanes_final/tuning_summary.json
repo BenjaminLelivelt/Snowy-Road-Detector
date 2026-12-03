@@ -1,0 +1,40 @@
+{
+ "raw": {
+  "best": {
+   "sigma": 2.5,
+   "seg_top": 0.3,
+   "w_con": 0.0,
+   "w_reg": 2.0,
+   "low_pow": 0.0,
+   "clutter_max": 1.0
+  },
+  "dev_found_5": 7,
+  "dev_found_10": 10,
+  "dev_found_15": 13,
+  "loo_found_5": 6,
+  "loo_found_10": 8,
+  "loo_found_15": 11,
+  "before_found_5": 3,
+  "before_found_10": 5,
+  "edges": 20
+ },
+ "clean": {
+  "best": {
+   "sigma": 2.5,
+   "seg_top": 0.45,
+   "w_con": 0.5,
+   "w_reg": 4.0,
+   "low_pow": 0.0,
+   "clutter_max": 0.15
+  },
+  "dev_found_5": 5,
+  "dev_found_10": 10,
+  "dev_found_15": 11,
+  "loo_found_5": 5,
+  "loo_found_10": 10,
+  "loo_found_15": 11,
+  "before_found_5": 6,
+  "before_found_10": 8,
+  "edges": 20
+ }
+}

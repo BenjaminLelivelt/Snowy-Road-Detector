@@ -1,0 +1,127 @@
+{
+ "_about": "HELD-OUT test set for step 3: snowy-road photos never used for tuning. Lines in the 640-px working image (x1,y1,x2,y2), traced by eye on a 40-px grid (about +-15 px) BEFORE any tuning. null = that edge is not clearly visible and is not scored. Images in data/road_test/, credits in data/road_test/CREDITS.md.",
+ "test_026": {
+  "left": [
+   140,
+   290,
+   0,
+   345
+  ],
+  "right": [
+   170,
+   288,
+   540,
+   410
+  ],
+  "vp": [
+   150,
+   285
+  ]
+ },
+ "test_032": {
+  "left": [
+   245,
+   320,
+   60,
+   440
+  ],
+  "right": [
+   440,
+   320,
+   600,
+   400
+  ],
+  "vp": [
+   330,
+   265
+  ]
+ },
+ "test_094": {
+  "left": [
+   345,
+   220,
+   230,
+   405
+  ],
+  "right": [
+   365,
+   220,
+   600,
+   360
+  ],
+  "vp": [
+   350,
+   215
+  ]
+ },
+ "test_102": {
+  "left": [
+   480,
+   300,
+   160,
+   345
+  ],
+  "right": [
+   580,
+   295,
+   210,
+   480
+  ],
+  "vp": [
+   600,
+   288
+  ],
+  "note": "photo taken from the sidewalk: the camera is not on the road"
+ },
+ "test_132": {
+  "left": [
+   330,
+   235,
+   0,
+   300
+  ],
+  "right": null,
+  "vp": [
+   335,
+   232
+  ],
+  "note": "right edge is slush, not traceable"
+ },
+ "test_157": {
+  "left": [
+   320,
+   288,
+   220,
+   424
+  ],
+  "right": [
+   340,
+   288,
+   470,
+   424
+  ],
+  "vp": [
+   330,
+   285
+  ],
+  "note": "overcast, no cast shadows"
+ },
+ "test_163": {
+  "left": [
+   300,
+   390,
+   40,
+   520
+  ],
+  "right": [
+   360,
+   375,
+   470,
+   530
+  ],
+  "vp": [
+   330,
+   370
+  ]
+ }
+}

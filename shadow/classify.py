@@ -42,7 +42,8 @@ SHADOW_DIR = np.array([-0.526, 0.850], np.float32)
 
 PER_METHOD = {}   # method -> its own tuned thresholds (fair ablation)
 
-METHODS = ["canny", "color", "width", "blue", "msblur", "full", "full_vote"]
+METHODS = ["canny", "color", "width", "blue", "msblur", "full", "full_vote", "full_hough"]
+HOUGH = dict(T=0.55, MIN_LEN=30, GAP=3)  # straight-line grouping (proposal step 4); tuned on ISTD train (tune_hough.py): no gain, kept as an ablation
 
 
 def load_params(path="results/params.json"):
@@ -60,7 +61,7 @@ def params_for(method):
     """Global thresholds, overridden by the ones tuned for this method alone."""
     p = dict(PARAMS)
     p.update({k: v for k, v in PER_METHOD.get(method, {}).items() if k in PARAMS})
-    if method == "full_vote":   # full_vote = full's pixel thresholds + its vote threshold
+    if method in ("full_vote", "full_hough"):   # = full's pixel thresholds + its vote threshold
         p.update({k: v for k, v in PER_METHOD.get("full", {}).items() if k in PARAMS})
     return p
 
@@ -117,7 +118,7 @@ def pixel_votes(d, method, p=None):
         return blue
     if method == "msblur":
         return soft
-    if method in ("full", "full_vote"):
+    if method in ("full", "full_vote", "full_hough"):
         return blue & soft
     raise ValueError(method)
 
@@ -153,11 +154,49 @@ def contour_vote(edges, is_shadow, ys, xs, vote_t=0.5, min_len=8):
     return out
 
 
+def hough_vote(edges, is_shadow, ys, xs, t=0.6, min_len=40, gap=3):
+    """Group edge pixels that lie on one straight line (Hough transform) and let the line vote.
+
+    Fence, railing and pole shadows are long straight edges that Canny often breaks into
+    pieces at junctions; one line gathers them back. Each probabilistic-Hough segment
+    collects the edge pixels within 1 px of it; if more than t of them are called shadow,
+    all of them become shadow, and if fewer than 1 - t, all become object. Lines in
+    between are left alone. Segments are processed longest first.
+    """
+    h, w = edges.shape
+    segs = cv2.HoughLinesP((edges > 0).astype(np.uint8) * 255, 1, np.pi / 180, 30,
+                           minLineLength=min_len, maxLineGap=gap)
+    if segs is None:
+        return is_shadow
+    idx = -np.ones((h, w), np.int64)
+    idx[ys, xs] = np.arange(len(ys))
+    out = is_shadow.copy()
+    segs = segs.reshape(-1, 4)
+    order = np.argsort(-np.hypot(segs[:, 2] - segs[:, 0], segs[:, 3] - segs[:, 1]))
+    done = np.zeros(len(ys), bool)
+    for x1, y1, x2, y2 in segs[order]:
+        m = np.zeros((h, w), np.uint8)
+        cv2.line(m, (int(x1), int(y1)), (int(x2), int(y2)), 1, 3)
+        k = idx[m > 0]
+        k = k[(k >= 0) & ~done[k]]
+        if len(k) < min_len // 2:
+            continue
+        frac = is_shadow[k].mean()
+        if frac > t:
+            out[k] = True
+        elif frac < 1 - t:
+            out[k] = False
+        done[k] = True
+    return out
+
+
 def label_map(d, method, p=None):
     p = p or params_for(method)
     is_shadow = pixel_votes(d, method, p)
-    if method == "full_vote":
+    if method in ("full_vote", "full_hough"):
         is_shadow = contour_vote(d["edges"], is_shadow, d["ys"], d["xs"], p["VOTE_T"])
+    if method == "full_hough":
+        is_shadow = hough_vote(d["edges"], is_shadow, d["ys"], d["xs"], **{k.lower(): v for k, v in HOUGH.items()})
     lab = np.zeros(d["edges"].shape, np.uint8)
     lab[d["ys"], d["xs"]] = np.where(is_shadow, SHADOW, OBJECT)
     return lab

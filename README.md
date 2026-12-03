@@ -1,82 +1,109 @@
-# Shadow or Object?
+# Shadow or Object? Shadow-Edge Removal for Lane Detection on Snowy Roads
 
-CS 566 (Fall 2026) project: detect the edges in a photo and label each one as a
-**shadow edge** or an **object edge**, without any training, so shadow edges can be
-removed before later steps such as line fitting. Snow scenes (low sun, long blue
-shadows on white ground) are our stress test.
+CS 566 (Fall 2026) final project, **Seunghoon Lee and Benjamin Lelivelt**.
+Presentation video: **[link: add after upload]** · Code: this repository · Mid-term report: Oct 29
 
-**Mid-term status (Oct 29):** the full pipeline runs on real data. On the ISTD test
-set (540 photos with ground-truth shadow masks), shadow-edge **F1 is 0.66**, against
-**0.38** for the color-only baseline. Only **5%** of real object edges are wrongly
-removed (baseline: 19%). Hough lines that lie on shadow borders drop from 1,787 to 158.
+On a sunny winter road, low sun on white snow casts long, sharp, blue shadows of trees,
+fences and railings. A lane detector fits straight lines to image edges, so it follows
+those shadows instead of the road. We built a **training-free** method, using only
+material from this course, that labels every edge in a photo as a **shadow edge** or an
+**object edge**, and we used it to clean the edge map in front of a **road-edge finder
+for snowy roads**.
 
-![F1 by method](results/figures/f1_bars.png)
+## Final results at a glance
 
-![Snow examples](results/figures/snow_qualitative.jpg)
+| | Baseline | Ours |
+|---|---|---|
+| **Shadow edges, ISTD test (540 photos, real labels)**: F1 | 0.38 (color-only) | **0.66** (blue shift + blur + contour vote) |
+| Real object edges wrongly removed | 18.7% | **5.0%** |
+| Per-image F1, median over 539 photos | 0.42 | **0.72** (better on 85% of photos) |
+| Hough lines lying on shadow borders | 1,787 (raw Canny) | **181** (-90%) |
+| **Snow stress test** (574 hand-labeled edge pixels on 30 snow photos): shadow-edge F1 | 0.16 (color-only) | **0.53** (better than every single cue) |
+| Real object edges wrongly removed, snow | 30% | **8%** |
+| **Road edges, 7 held-out snowy-road photos** (never used for tuning): found within 5% / 10% / 15% of image width | 0 / 2 / 3 of 13 (classic Hough lane finder) | **4 / 7 / 8 of 13** (our road model) |
+| Median road-edge error, held-out photos | 100% of width (classic: mostly misses) | **7.6%** of width |
+| Road edges, 10 development photos (settings tuned here) | 1 / 3 / 4 of 20 | 7 / 9 / 13 of 20 |
 
-More: summary figures in §3, and the result image for **every** photo in §4.
+![Precision-recall and per-image F1](results/figures/pr_curves.png)
+
+![Snow stress test](results/figures/snow_edge_f1.png)
+
+![Road edges on held-out snowy roads](results/figures/lane_bars_test.png)
+
+**Honest summary.** Step 2 (shadow-edge removal) works well and is measured on a large,
+independently labeled dataset, and it holds up on snow, the proposal's stress test: on
+hand-labeled snow edges, combining the two cues beats every single cue, as the proposal
+predicted (contour voting, the proposal's other bet, adds nothing on snow). Step 3 (road edges) is a working prototype: on held-out
+snowy-road photos, our road model clearly beats the classic lane recipe (median error 7.6%
+vs. mostly missing), but it still finds only about a third to a half of the road edges
+exactly. **Removing shadow edges did not measurably help step 3** once each version had its
+own tuned settings (§3b): it fixes some photos and hurts others. The road photos are few
+(10 + 7) and labeled by us.
 
 ---
 
-## 0. Where this fits: the main goal is lanes on snowy roads
+## 0. The three steps
 
-The end goal is **lane detection on snowy roads**. This mid-term work is the **middle step**:
+1. **Photo -> edges** (Gaussian + Canny).
+2. **Remove shadow edges.** Label each edge pixel shadow or object with two physics cues
+   (the shadow side is darker *and bluer*; a shadow border is *blurred*), then a vote per
+   contour. Measured on ISTD (§3).
+3. **Road edges on snowy roads.** Fit a road model (vanishing point + two road-edge rays +
+   a uniform road surface) to the edges. Tuned on 10 snowy-road photos, tested on 7 others
+   (§3b).
 
-1. **Photo -> edges** (Gaussian + Canny). Done.
-2. **Remove shadow edges.** On a sunny winter road, low sun on white snow makes long, sharp, blue shadows of trees, poles and fences. A lane detector fits straight lines to edges and follows those shadows instead of the road. **This step is what we built and measured** (ISTD F1 0.38 -> 0.66).
-3. **Lane lines on snowy roads** (Hough on the cleaned edges). Planned for the final report.
+### What changed since the proposal and the mid-term
 
-**What changed from the proposal:** the goal of step 2 is the same, but both proposed cues failed on real photos. "Same color on both sides" became "the shadow side turns bluer", and "wide edge" became "blur measured at two scales".
+- **Proposal -> mid-term:** both proposed cues failed when measured. "Same color on both
+  sides of a shadow" is backwards outdoors (the shadow side turns blue), and "wide edge"
+  barely separates the classes (AUC 0.55). We replaced them with a blue-shift test and a
+  multi-scale blur estimate.
+- **Mid-term -> final:**
+  - Built step 3. The mid-term showed that a plain lane finder (Hough on every edge)
+    does not work on snowy roads: snow covers the paint, and fences, branches and shadows
+    give the strongest lines. We replaced "every straight line" with a **road model**
+    (vanishing point + road-edge rays + road-surface uniformity) on **coarse-scale
+    edges** (sigma 2.5), where snow grain and twigs disappear and road borders remain.
+  - Marked reference road edges on 10 development photos and on 7 **held-out** photos
+    (traced before any tuning), and measured a 2 x 2 comparison (classic vs. road model,
+    with vs. without shadow removal).
+  - Tuned the road model with a grid search (432 settings) on the development photos only,
+    separately for each edge map, with a leave-one-out check; then scored the held-out
+    photos once.
+  - Precision-recall curves and per-image F1 spread for step 2 on all of ISTD test.
 
-### What happens if we try the main goal now
+### What we did not get to (from the mid-term plan)
 
-We ran a standard lane finder on the 13 snowy-road photos: Canny, keep the lower 55% of the image, probabilistic Hough, drop near-horizontal lines. We ran it on raw edges and again after our shadow removal (`python lane_demo.py`).
-
-| | Lines found | Lines lying on shadows |
-|---|---|---|
-| Raw Canny + Hough | 214 | 47 (22%) |
-| After removing shadow edges | 162 | 26 (16%) |
-
-Shadow lines drop 45% (91% on ISTD), but **lane detection on snowy roads does not work yet**. Almost none of the remaining lines are the road or lane boundary.
-
-Each row: input | Hough on raw edges | Hough after shadow removal. Red = line on a shadow, green = other line, cyan = top of the road region.
-
-![Lane finding on snowy roads](results/figures/lanes_overview.jpg)
-
-**What fails, and why:**
-
-1. **No lane markings to find.** Snow covers the paint, and many of these roads never had any. The lane must come from road edges or tire tracks.
-2. **Hough finds every straight line, not just the road.** Fences, railings, snowbanks and branches give the strongest lines; nothing tells the detector which line is the road.
-3. **Some shadows survive.** Fence and railing shadows cast from close by are almost as sharp as real edges, so the blur cue misses them.
-4. **Snow texture and tire ruts** produce many short edges that Hough strings into lines.
-5. **The real road edge is often too soft** to be a Canny edge at all (last row: after shadow removal, nothing is left).
-
-**So step 3 needs a road model, not just lines:** a road region (segmentation), lines that converge at one vanishing point, and tire tracks or snowbank edges as lane evidence. Shadow removal stays as the cleaning step in front of it.
-
-All 13 road photos are in §4 under "Lane finding on snowy roads".
+- **Hand-correcting the 30 snow shadow masks pixel by pixel.** Instead, the snow stress test
+  (§3) uses hand labels on 720 random edge pixels, which matches the proposal's wording
+  ("hand-label shadow and object edges") and does not depend on the draft masks.
+- **Our own campus photos.** There has been no sunny snow scene to photograph yet; all
+  snow photos are CC-licensed Wikimedia Commons images (`data/CREDITS.md`).
+- Scale-adaptive Canny for step 2, an overcast (gray-shadow) fallback, and a region-level
+  test for sharp nearby shadows. The coarse-scale edges in step 3 partly cover the first.
+- Grouping straight shadow edges with the Hough transform (proposal, step 4) was built and
+  tested (`full_hough`), but it gives no gain (ISTD train 0.595 vs. 0.596, ISTD test 0.658 vs.
+  0.657, snow 0.52 vs. 0.53), so it is not part of the final method.
 
 ---
 
 ## 1. What is done
 
-| Proposal item | Status | Where |
+| Item | Status | Where |
 |---|---|---|
-| Collect public shadow data | Done: ISTD test (540) + every 10th training image (133) | `data/ISTD/` (not in git, see §6) |
-| Collect snow photos | 30 CC-licensed snow scenes from Wikimedia Commons (own campus photos once it snows) | `data/snow_web/`, `data/CREDITS.md` |
-| Label snow photos | Draft masks generated automatically. **Hand correction still to do** | `tools/draft_snow_masks.py`, `tools/label_masks.py` |
+| Public shadow data | ISTD test (540) + every 10th training image (133) | `data/ISTD/` (not in git, see §7) |
+| Snow photos | 30 CC-licensed snow scenes, 13 of them roads or paths | `data/snow_web/`, `data/CREDITS.md` |
+| Snow shadow labels | **Hand labels on 720 random edge pixels** (snow stress test); pixel masks are still automatic drafts | `data/snow_edge_labels/`, `snow_edge_eval.py`, `tools/show_edge_labels.py`; drafts: `tools/draft_snow_masks.py` |
 | Baseline: Gaussian + Canny, color-only test | Done | `shadow/edges.py`, method `color` |
-| Cue 1: cross-edge color check | Done, **redesigned** after measuring it (see §3) | `color_cue`, method `blue` |
-| Cue 2: edge sharpness | Done, **redesigned**: multi-scale blur estimate | `multiscale_blur_cue`, method `msblur` |
-| Contour-level voting | Done (contours cut at junctions); small gain so far | `contour_vote` |
-| Threshold tuning on a training split | Done, grid search | `tune.py` -> `results/params.json` |
-| Quantitative evaluation + ablations | Done on ISTD test; snow on draft labels | `eval.py` -> `results/eval_*.csv` |
-| Hough line demo | Done | `make_figures.py` |
-| Qualitative figures incl. failure cases | Done | `results/figures/` |
-
-**Still to do:** hand-correct the snow masks and re-report snow numbers; take our own
-campus photos; scale-adaptive Canny thresholds (snow grain); better voting (vote on
-cue values, group straight shadow edges with Hough); an overcast-shadow fallback
-(gray shadows have no blue shift); precision-recall curves.
+| Cue 1: blue shift across the edge | Done (redesigned from the proposal) | `color_cue`, method `blue` |
+| Cue 2: multi-scale blur | Done (redesigned from the proposal) | `multiscale_blur_cue`, method `msblur` |
+| Contour-level voting | Done; small gain on ISTD, none on snow | `contour_vote` |
+| Straight-line (Hough) grouping of shadow edges | Done; no gain, not used | `hough_vote`, method `full_hough`, `tune_hough.py` |
+| Threshold tuning on a training split | Done | `tune.py` -> `results/params.json` |
+| Evaluation, ablations, PR curves, per-image spread | Done on ISTD test | `eval.py`, `pr_curves.py` |
+| **Step 3: road model on snowy roads** | **Done (prototype)** | `shadow/lanes.py`, `lane_eval.py`, `tune_lanes.py` |
+| **Reference road edges** | 10 development photos (3 more skipped: no visible road edge) + 7 held-out test photos | `data/road_edges.json`, `data/road_edges_test.json`, `data/road_test/` |
+| Qualitative figures incl. failure cases | Done | `results/figures/`, `results/lanes_final/` |
 
 ---
 
@@ -95,11 +122,18 @@ plus one direction vector, all picked on the training split only.
 | 5. Sharpness test | Filtering at several scales, Fourier view (blur = low-pass) | A blurred step loses gradient strength more slowly when smoothed again. From the gradient at sigma 1 and sigma 3 we solve for the edge's own blur width; soft penumbras give a large width | `cues.multiscale_blur_cue` |
 | 6. Contour voting | Boundary detection, linking edges into contours | Link edge pixels into 8-connected curves, cut them at junctions, and let each curve take a majority vote | `classify.contour_vote` |
 | 7. Downstream demo | Hough transform (HW2) | Line detection on the raw vs. cleaned edge map; count lines on shadow borders | `evaluate.hough_lines` |
+| 8. Coarse edges for the road | Filtering at several scales, edge detection | Canny at sigma 2.5 (tuned) with thresholds from the image's own gradient statistics (90th percentile); each coarse edge pixel takes the majority step-2 label within 3 px, and shadow ones are dropped | `lanes.coarse_edges`, `lanes.transfer_shadow_labels` |
+| 9. Vanishing point | Hough transform (voting), image formation (perspective) | Every Hough segment votes for the grid points it points at; road edges, tire tracks and path sides meet at one point. Top-5 candidates kept | `lanes.vanishing_point` |
+| 10. Road model | Boundary detection, segmentation (region uniformity), RANSAC-style model fitting | For each candidate point, try every pair of rays (1 degree steps). Score = edge support along each ray (edge pixels with gradient perpendicular to it) + w_con x color contrast across each ray - w_reg x color spread of the road surface between the rays (weights tuned, see §3b). The area between the rays must contain the bottom-centre of the photo (the camera is on the road) | `lanes.road_model` |
 
 The blur formula: a step blurred by width s, smoothed by a Gaussian of std sigma, has
 peak gradient proportional to 1/sqrt(s^2 + sigma^2). With r = G(sigma2)/G(sigma1):
 
     s = sqrt((r^2 * sigma2^2 - sigma1^2) / (1 - r^2))
+
+The road model in one line: a road seen in perspective is a wedge, two straight edges
+meeting at a vanishing point, filled with a uniform surface. Fences, branches and
+shadows give strong lines, but they do not form such a wedge around the camera.
 
 ---
 
@@ -128,6 +162,7 @@ Each cue measured on 2.75 M training edge pixels (red = shadow border, blue = ot
 | `msblur` | 0.52 | 0.60 | 0.56 | 7.1% | 18,668 | 219 |
 | `full` | 0.62 | 0.69 | 0.65 | 5.4% | 19,260 | 158 |
 | `full_vote` | 0.63 | 0.69 | **0.66** | 5.0% | 19,324 | 181 |
+| `full_hough` (+ straight-line grouping, not used) | 0.64 | 0.68 | 0.66 | 4.9% | 19,484 | 212 |
 
 Scored per Canny edge pixel; a shadow edge = within 3 px of the shadow-mask border.
 Each method uses its own best thresholds from the training split.
@@ -145,7 +180,63 @@ removing our shadow edges.
 
 ![Hough demo](results/figures/hough_demo.jpg)
 
-### Snow photos (30 images, DRAFT labels)
+### Precision-recall and per-image spread (ISTD test, `pr_curves.py`)
+
+Each method's main threshold is swept while its brightness test stays at the tuned value.
+Best F1 anywhere on each curve: color-only 0.39, width 0.42, multi-scale blur 0.56,
+blue shift 0.64, **blue shift + blur 0.65**. Our tuned operating point (chosen on the
+training split only) sits at the best point of its curve, so the thresholds were not
+overfit. Per image, ours beats the color-only baseline on **85%** of the 539 test photos
+that contain a shadow edge (median F1 0.42 -> 0.72); the spread is wide in both, and
+photos with dark blue or dark painted surfaces stay hard (the mural failure case below).
+
+![PR curves](results/figures/pr_curves.png)
+
+### Snow stress test: hand-labeled edges (`snow_edge_eval.py`)
+
+The proposal called snow "a deliberate stress test" for its claim that two independent
+cues, decided per contour, beat any single cue. The draft snow masks cannot test that
+claim: they were made with a blue-shift rule, the same idea as our blue cue. So we
+hand-labeled edges instead, as the proposal planned:
+
+- **Sample:** 24 Canny edge pixels per snow photo, drawn uniformly at random (seed 566, at
+  least 25 px apart), 720 in all. Random sampling does not favour any method.
+- **Labels:** each point judged by eye on a zoomed crop, before any method was scored on
+  it: **S** = border of a cast shadow (164), **O** = object, material, texture or shading
+  edge (410), **U** = cannot tell (146, not scored). Review them with
+  `python tools/show_edge_labels.py`; labels are in `data/snow_edge_labels/labels.json`.
+- **Score:** each method's label at those pixels, with all thresholds exactly as tuned on
+  ISTD training images (nothing was tuned on snow). 95% intervals: bootstrap over photos.
+
+| Method | Precision | Recall | **F1** [95% interval] | Object edges wrongly removed |
+|---|---|---|---|---|
+| Plain Canny (keeps every edge) | - | 0.00 | 0.00 | 0% |
+| Color-only (baseline) | 0.17 | 0.15 | 0.16 [0.07-0.25] | 30% |
+| Edge width (proposal cue) | 0.24 | 0.21 | 0.23 [0.12-0.34] | 27% |
+| Blue shift only | 0.57 | 0.38 | 0.46 [0.34-0.57] | 12% |
+| Multi-scale blur only | 0.43 | 0.31 | 0.36 [0.26-0.45] | 16% |
+| Blue shift + blur | 0.66 | 0.46 | 0.54 [0.43-0.64] | 9% |
+| **Blue shift + blur + contour vote (ours)** | 0.67 | 0.43 | **0.53** [0.42-0.62] | **8%** |
+| ... + straight-line (Hough) grouping | 0.67 | 0.43 | 0.52 [0.41-0.61] | 8% |
+| Draft masks (blue-shift rule), for reference | 0.68 | 0.45 | 0.54 [0.41-0.64] | 8% |
+
+![Snow stress test](results/figures/snow_edge_f1.png)
+
+What this says about the proposal's claim (paired bootstrap over photos, `results/snow_edges/comparisons.csv`):
+
+- **Combining two cues beats any single cue: confirmed.** Ours vs. color-only +0.37 F1
+  [+0.28, +0.45]; vs. blur only +0.17 [+0.09, +0.25]; vs. width +0.30 [+0.21, +0.39]; vs.
+  blue shift only +0.07 [-0.02, +0.17], better in 93% of resamples (likely, not certain).
+- **Deciding per contour helps: not confirmed on snow** (-0.015 [-0.05, +0.02]). On snow,
+  contours run through snow grain and branches, so a vote mixes shadow and texture pixels.
+- **The color-only baseline collapses on snow** (F1 0.16, removes 30% of real edges), which
+  is exactly the failure on white surfaces the proposal predicted.
+- **Recall is the weak side:** ours finds 43% of the labeled shadow borders. Soft, mottled
+  tree shadows on snow are the misses (snow_10, snow_16, snow_20).
+- **The draft masks agree with the hand labels about as well as our method does** (F1
+  0.54), so the old draft-label snow numbers were not badly off, but they could not show it.
+
+### Snow photos (30 images, DRAFT labels; superseded by the stress test above)
 
 Same thresholds as ISTD, no re-tuning. F1: color baseline 0.24, blue 0.44, full 0.45,
 full + vote 0.45. These labels are auto-generated drafts, so treat the numbers as
@@ -163,6 +254,86 @@ preliminary.
 - **Faint, wide shadows** often produce no Canny edge at all.
 - **Contour voting adds little** (+0.004 F1). Cutting at junctions matters, though:
   without the cut, F1 drops to 0.56 on the training split.
+
+---
+
+## 3b. Step 3 results: road edges on snowy roads (`lane_eval.py`, `tune_lanes.py`)
+
+**Data.** Most snowy roads have no visible paint, so we score **road edges**, the lane
+evidence that remains in snow. We marked the left and right road edge as straight lines,
+by eye on a 40-px grid (about +-15 px):
+
+- **Development set:** 10 of the 13 road photos from our snow set (`data/road_edges.json`;
+  3 show no visible road edge and are skipped). Settings were chosen on these.
+- **Held-out test set:** 7 more snowy-road photos from Wikimedia Commons, 2 of them Madison
+  streets (`data/road_edges_test.json`, `data/road_test/`). Their edges were traced
+  **before** any tuning, and they were scored once, after the settings were fixed.
+  13 edges: one edge is slush and not traceable; one photo (test_102) was taken from the
+  sidewalk, so the camera is not on the road; one (test_157) is overcast.
+
+**Score.** For each predicted edge: the mean horizontal distance to the reference edge over
+the near road (from a quarter of the way below the vanishing point to the bottom of the
+photo), as a fraction of image width. A missing edge counts as 100%.
+
+**Four variants:** classic lane finder (Hough in the lower 55%, split by slope, average each
+side; the recipe of the CS 639 "Road Lane Detection" project) vs. our road model, each on
+raw edges and with shadow edges removed.
+
+**Tuning.** `tune_lanes.py` tries 432 settings (edge scale, which part of the photo votes for
+the vanishing point, weights of the color-contrast and road-uniformity terms, a filter for
+cluttered tree areas, a bonus for low segments) on the development photos only, separately
+for raw and shadow-removed edges, so neither gets an unfair advantage. A leave-one-out check
+(tune on 9 photos, score the 10th) estimates how well the tuning carries over.
+
+**Held-out test (7 photos, 13 edges): the number to trust**
+
+| Variant | Found (< 5% of width) | < 10% | < 15% | Median error | Median vanishing-point error |
+|---|---|---|---|---|---|
+| Classic Hough, raw edges | 0 / 13 | 2 | 3 | 100% | - |
+| Classic Hough, shadows removed | 0 / 13 | 2 | 3 | 100% | - |
+| **Road model, raw edges** | **4 / 13** | **7** | **8** | **7.6%** | 13% |
+| Road model, shadows removed | 2 / 13 | 6 | 8 | 10.5% | 11% |
+
+**Development photos (10 photos, 20 edges)**
+
+| Variant | Found < 5% | < 10% | < 15% | Median error | Leave-one-out (< 5 / 10 / 15%) |
+|---|---|---|---|---|---|
+| Classic Hough, raw edges | 1 / 20 | 3 | 4 | 24% | - |
+| Classic Hough, shadows removed | 0 / 20 | 2 | 3 | 69% | - |
+| Road model, raw edges | 7 / 20 | 9 | 13 | 10% | 6 / 8 / 11 |
+| Road model, shadows removed | 5 / 20 | 10 | 11 | 10% | 5 / 10 / 11 |
+| *Before tuning (mid-way version):* raw / shadows removed | 3 / 6 | 5 / 8 | | 30% / 15% | |
+
+![Road edges on held-out photos](results/figures/lanes_test.jpg)
+
+Each row: reference edges (white) | classic Hough, raw | road model, raw | road model,
+shadows removed. Green = edge found (< 5%), red = missed, magenta dot = vanishing point,
+orange = Hough segments.
+
+**What the results say**
+
+- **The road model is the real gain.** On photos it never saw, the classic lane recipe finds
+  no edge within 5% and mostly misses entirely; the road model finds about a third exactly,
+  and most within 10-15%. test_032 is the clean case: both edges found on a road it was
+  never tuned on.
+- **Shadow removal does not measurably help step 3.** Before tuning it looked like it doubled
+  the edges found; once each version had its own tuned settings, the two are about equal on
+  the development photos and raw edges are slightly ahead on the held-out photos (4 vs. 2
+  edges within 5%, equal at 15%). The two versions also ended up with different tuned
+  settings, so a difference on one photo cannot be credited to shadow removal alone. With
+  13 test edges the difference is within noise. Step 2's value is clear on ISTD (§3); its
+  effect on this road finder is not proven.
+- **Failure modes:** the vanishing point lands in the trees when trunks and branches supply
+  more straight edges than the road (test_094, snow_01); soft snow margins give no edge to
+  find (snow_05 left, test_026 right); the camera is not on the road (test_102); the road
+  curves (test_032's far end, snow_00).
+
+**How sure are we?** 17 photos in total, labeled by us; one photo more or less changes a
+percentage a lot. The held-out numbers are honest but small.
+
+**What would come next:** curved roads (fit two parabolas instead of rays), tire tracks as
+extra lane evidence, a temporal model on dashcam video, a sky/tree mask before voting for the
+vanishing point, and many more labeled photos, ideally our own from Madison.
 
 ---
 
@@ -242,7 +413,7 @@ we now only report real data.
    0.12 bluer in log(B/R), morphology, sky blobs removed). Visually checked; known errors:
    blue roofs and sky, missed gray shadows. To be hand-corrected.
 
-### Questions for the instructor / TA
+### Open questions we raised at the mid-term
 
 1. The shadow direction and four thresholds are fit on 133 ISTD training images (test set
    never touched). Does that still count as "training-free", or should the direction come
@@ -452,7 +623,65 @@ Green = kept as object edge, red = labeled shadow edge. F1 = shadow-edge F1 for 
 
 ---
 
-### Lane finding on snowy roads (all 13 road photos)
+### Final road-edge results, development photos (all 13 road photos)
+
+Top row: input | classic Hough, raw | classic Hough, shadows removed. Bottom row: road model,
+raw | road model, shadows removed. White = reference edges. Per-image numbers:
+`results/lanes_final/lane_eval.csv` (held-out: `results/lanes_test/`).
+
+**snow_00**
+
+![snow_00 road edges](results/lanes_final/snow_00.jpg)
+
+**snow_01**
+
+![snow_01 road edges](results/lanes_final/snow_01.jpg)
+
+**snow_02**
+
+![snow_02 road edges](results/lanes_final/snow_02.jpg)
+
+**snow_03**
+
+![snow_03 road edges](results/lanes_final/snow_03.jpg)
+
+**snow_04**
+
+![snow_04 road edges](results/lanes_final/snow_04.jpg)
+
+**snow_05**
+
+![snow_05 road edges](results/lanes_final/snow_05.jpg)
+
+**snow_06**
+
+![snow_06 road edges](results/lanes_final/snow_06.jpg)
+
+**snow_07**
+
+![snow_07 road edges](results/lanes_final/snow_07.jpg)
+
+**snow_08**
+
+![snow_08 road edges](results/lanes_final/snow_08.jpg)
+
+**snow_09**
+
+![snow_09 road edges](results/lanes_final/snow_09.jpg)
+
+**snow_11**
+
+![snow_11 road edges](results/lanes_final/snow_11.jpg)
+
+**snow_12**
+
+![snow_12 road edges](results/lanes_final/snow_12.jpg)
+
+**snow_13**
+
+![snow_13 road edges](results/lanes_final/snow_13.jpg)
+
+### Mid-term lane demo (fine-scale edges, plain Hough; all 13 road photos)
 
 Input | Hough on raw edges | Hough after shadow removal. Numbers per image are in `results/lanes/lanes.csv`.
 
@@ -519,6 +748,7 @@ Input | Hough on raw edges | Hough after shadow removal. Numbers per image are i
 | `msblur` | darker + multi-scale blur estimate above `BLUR_T` (soft penumbra) |
 | `full` | `blue` AND `msblur`, per pixel |
 | `full_vote` | `full` + majority vote per contour (contours cut at junctions) |
+| `full_hough` | `full_vote` + straight Hough segments vote as one group (tested, no gain) |
 
 ## 6. Code
 
@@ -531,7 +761,15 @@ Input | Hough on raw edges | Hough after shadow removal. Numbers per image are i
 - `run.py` - overlays for any image or folder
 - `make_figures.py` - summary figures in `results/figures/` (needs matplotlib)
 - `make_gallery.py` - one side-by-side result image per photo in `results/gallery/`
-- `lane_demo.py` - step-3 preview: lane/road line finding on snowy roads, raw vs. shadow-removed
+- `lane_demo.py` - mid-term step-3 preview: plain Hough on raw vs. shadow-removed edges
+- `shadow/lanes.py` - step 3: coarse edges, shadow-label transfer, classic lane finder, vanishing point, road model, scoring
+- `lane_eval.py` - step 3 evaluation (2 x 2 variants); `--set test` for the held-out photos -> `results/lanes_final/`, `results/lanes_test/`, `results/figures/lanes_*.jpg`, `lane_bars*.png`
+- `tune_lanes.py` - grid search of the road model's settings on the development photos only, with leave-one-out -> `results/lanes_final/tuning*.csv/json`
+- `pr_curves.py` - step 2 precision-recall curves and per-image F1 -> `results/pr/`, `results/figures/pr_curves.png`
+- `snow_edge_eval.py` - snow stress test on hand-labeled edge pixels -> `results/snow_edges/`, `results/figures/snow_edge_f1.png`
+- `data/snow_edge_labels/labels.json`, `tools/show_edge_labels.py` - the 720 labeled points and a review tool
+- `tune_hough.py` - tunes the straight-line grouping (`full_hough`) on ISTD training images
+- `data/road_edges.json`, `data/road_edges_test.json`, `data/road_test/`, `tools/show_road_edges.py` - reference road edges (development and held-out), held-out photos with credits, and a viewer
 - `tools/draft_snow_masks.py`, `tools/label_masks.py` - draft snow labels + hand-labeling tool
 
 ## 7. Setup and reproduction (macOS)
@@ -566,6 +804,11 @@ python eval.py --images data/snow_web --masks data/snow_masks_draft --out result
 python make_figures.py
 python make_gallery.py
 python lane_demo.py
+python pr_curves.py --images data/ISTD/test/test_A --masks data/ISTD/test/test_B   # about 1 minute
+python tune_lanes.py                                                                # ~15 minutes, development photos only
+python snow_edge_eval.py                                                            # snow stress test, a few seconds
+python lane_eval.py                                                                 # a few seconds, no ISTD needed
+python lane_eval.py --set test                                                      # held-out photos: run once settings are fixed
 ```
 
 Hand-correcting the snow labels (saves to `data/snow_masks/`):

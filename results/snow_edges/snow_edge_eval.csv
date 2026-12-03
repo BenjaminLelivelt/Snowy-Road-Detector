@@ -1,0 +1,10 @@
+method,key,points,precision,recall,f1,f1_lo,f1_hi,object_edges_removed
+Plain Canny (keeps every edge),canny,574,0.0,0.0,0.0,0.0,0.0,0.0
+Color-only (baseline),color,574,0.171,0.152,0.161,0.075,0.252,0.295
+Edge width (proposal cue),width,574,0.241,0.213,0.227,0.116,0.342,0.268
+Blue shift only,blue,574,0.568,0.384,0.458,0.34,0.573,0.117
+Multi-scale blur only (sharpness),msblur,574,0.432,0.311,0.362,0.264,0.452,0.163
+Blue shift + blur,full,574,0.664,0.457,0.542,0.432,0.636,0.093
+Blue shift + blur + contour vote (ours),full_vote,574,0.67,0.433,0.526,0.417,0.62,0.085
+... + straight-line (Hough) grouping,full_hough,574,0.667,0.427,0.52,0.412,0.615,0.085
+Draft masks (blue-shift rule),draft,574,0.676,0.445,0.537,0.415,0.644,0.085
